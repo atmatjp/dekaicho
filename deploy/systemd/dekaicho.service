@@ -1,0 +1,10 @@
+[Unit]
+Description=dekaicho: sync Immich shared links (export new, remove expired)
+
+[Service]
+Type=oneshot
+# 実行ユーザーと配置先は環境に合わせて変更する(docker を実行できるユーザーであること)
+User=YOUR_USER
+ExecStart=/home/YOUR_USER/dekaicho/dekaicho --sync
+# slug なしリンクを、この時刻以降に作られたものだけ公開する場合に指定(RFC 3339)
+#Environment=DEKAICHO_KEY_LINKS_SINCE=2026-01-01T00:00:00Z
