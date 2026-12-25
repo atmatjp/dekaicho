@@ -30,8 +30,12 @@ nginx コンテナ「dekaicho」 → Cloudflare Tunnel など → https://galler
 
 | パス | 内容 |
 |---|---|
-| `main.go` | 本体(Go、標準ライブラリのみ) |
-| `assets/gallery.css`, `assets/gallery.js` | 閲覧 UI。`go:embed` でバイナリに埋め込まれる |
+| `main.go` | コマンドの入口(Go、標準ライブラリのみ) |
+| `internal/immich/` | Immich の API と DB から共有リンク・写真を取得 |
+| `internal/gallery/` | HTML と画像の書き出し、書き出し済みの管理 |
+| `internal/syncer/` | `--sync` / `--refresh` / `--cleanup` の処理 |
+| `internal/logx/` | エラーメッセージの出力 |
+| `assets/` | 閲覧 UI(`gallery.css`, `gallery.js`)。`go:embed` でバイナリに埋め込まれる |
 | `deploy/compose.yml` | nginx コンテナ定義 |
 | `deploy/nginx.conf` | 配信設定(キャッシュ制御・bot 避け・レート制限) |
 | `deploy/systemd/` | 毎分 `--sync` を実行する service / timer |
