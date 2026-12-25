@@ -12,6 +12,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/md5"
 	_ "embed"
@@ -27,6 +28,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -90,6 +92,23 @@ func apiGet(path string, params url.Values) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return apiDo(req)
+}
+
+func apiPost(path string, params url.Values, body any) ([]byte, error) {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequest("POST", immichBase+path+"?"+params.Encode(), bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return apiDo(req)
+}
+
+func apiDo(req *http.Request) ([]byte, error) {
 	req.Header.Set("Accept", "*/*")
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -169,14 +188,59 @@ func linkAssets(l *sharedLink) ([]asset, error) {
 			return nil, err
 		}
 		var album struct {
-			Assets []asset `json:"assets"`
+			Assets     []asset `json:"assets"`
+			AssetCount int     `json:"assetCount"`
+			Order      string  `json:"order"`
 		}
 		if err := json.Unmarshal(raw, &album); err != nil {
 			return nil, err
 		}
-		return album.Assets, nil
+		if len(album.Assets) > 0 || album.AssetCount == 0 { // Immich v2 まで
+			return album.Assets, nil
+		}
+		return searchAlbumAssets(l, album.Order)
 	}
 	return l.Assets, nil
+}
+
+// Immich v3 以降はアルバムの応答に写真一覧が含まれないため、検索 API から取得する。
+func searchAlbumAssets(l *sharedLink, order string) ([]asset, error) {
+	if order == "" {
+		order = "desc"
+	}
+	var all []asset
+	body := map[string]any{"albumIds": []string{l.Album.ID}, "order": order, "size": 1000, "withExif": true}
+	for {
+		raw, err := apiPost("/api/search/metadata", url.Values{"key": {l.Key}}, body)
+		if err != nil {
+			return nil, err
+		}
+		var res struct {
+			Assets struct {
+				Items      []asset `json:"items"`
+				NextPage   *string `json:"nextPage"`
+				NextCursor *string `json:"nextCursor"`
+			} `json:"assets"`
+		}
+		if err := json.Unmarshal(raw, &res); err != nil {
+			return nil, err
+		}
+		all = append(all, res.Assets.Items...)
+		if len(res.Assets.Items) == 0 {
+			return all, nil
+		}
+		if c := res.Assets.NextCursor; c != nil && *c != "" { // v4 以降
+			body["cursor"] = *c
+		} else if p := res.Assets.NextPage; p != nil && *p != "" { // v3
+			n, err := strconv.Atoi(*p)
+			if err != nil {
+				return nil, err
+			}
+			body["page"] = n
+		} else {
+			return all, nil
+		}
+	}
 }
 
 func parseExpires(s *string) *time.Time {
